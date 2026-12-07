@@ -1,0 +1,48 @@
+name: Sync Azure DevOps requirements
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: azure-devops-requirements-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Export Azure DevOps work items
+        env:
+          ADO_ORGANIZATION: ${{ vars.ADO_ORGANIZATION }}
+          ADO_PROJECT: ${{ vars.ADO_PROJECT }}
+          ADO_PAT: ${{ secrets.ADO_PAT }}
+        run: python scripts/sync_requirements.py
+
+      - name: Create or update pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/azure-devops-requirements
+          delete-branch: true
+          add-paths: requirements/azure-devops
+          commit-message: |
+            Sync Azure DevOps requirements
+
+            Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+          title: 'Sync Azure DevOps requirements'
+          body: |
+            Automated snapshot of matching Azure DevOps requirements.
+            Review additions, modifications, and removals before merging.
