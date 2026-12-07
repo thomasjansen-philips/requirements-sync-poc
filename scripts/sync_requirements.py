@@ -56,6 +56,7 @@ class AzureDevOps:
         self.authorization = "Basic " + base64.b64encode(
             (":" + pat).encode("utf-8")
         ).decode("ascii")
+        self.pat = pat
         self.project = project
 
     def post(self, endpoint, payload):
@@ -73,7 +74,18 @@ class AzureDevOps:
             with urlopen(request, timeout=60) as response:
                 return json.load(response)
         except HTTPError as exc:
-            raise SyncError(f"Azure DevOps {endpoint} request failed: HTTP {exc.code}") from exc
+            try:
+                error = json.loads(exc.read().decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                error = {}
+            message = error.get("message") if isinstance(error, dict) else None
+            detail = ""
+            if isinstance(message, str) and message.strip():
+                message = " ".join(message.split()).replace(self.pat, "[REDACTED]")
+                detail = f": {message[:500]}"
+            raise SyncError(
+                f"Azure DevOps {endpoint} request failed: HTTP {exc.code}{detail}"
+            ) from exc
         except (URLError, TimeoutError, OSError, ValueError) as exc:
             raise SyncError(f"Azure DevOps {endpoint} request failed: {exc}") from exc
 
