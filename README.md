@@ -7,6 +7,10 @@ creates or updates a pull request only when the snapshot differs from the base
 branch. Scheduled workflows can start late, and schedules run from the default
 branch.
 
+The workflow uses `actions/checkout@v6` to support this repository's SHA-256
+Git object format. Older checkout versions can fail with "couldn't find remote
+ref" when fetching a 64-character commit ID.
+
 ## Scope and output
 
 The configured project is queried for area path `Philips.PIC\Virtual Care`
