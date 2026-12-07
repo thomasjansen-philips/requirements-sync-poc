@@ -30,6 +30,8 @@ snapshot directory are managed. A failed query or incomplete batch prevents the
 pull request step from running. A successful but unexpectedly empty or
 incomplete query can still propose removals, for example after a permissions
 change: check the service identity's access and review removals carefully.
+When Azure DevOps returns a structured error message, the workflow log includes
+it with the HTTP status; the PAT is redacted.
 
 ## Setup
 

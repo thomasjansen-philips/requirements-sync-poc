@@ -74,11 +74,13 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(json.loads(request.data), {"query": "example"})
 
     def test_http_failure_does_not_expose_pat(self):
-        error = HTTPError("https://example.test", 403, "Forbidden", {}, None)
+        body = io.BytesIO(b'{"message":"Access denied for token"}')
+        error = HTTPError("https://example.test", 403, "Forbidden", {}, body)
         with patch.object(sync, "urlopen", side_effect=error):
             with self.assertRaises(sync.SyncError) as raised:
                 self.client.post("wiql", {})
         self.assertIn("HTTP 403", str(raised.exception))
+        self.assertIn("Access denied for [REDACTED]", str(raised.exception))
         self.assertNotIn("token", str(raised.exception))
 
     def test_invalid_queries_fail(self):
