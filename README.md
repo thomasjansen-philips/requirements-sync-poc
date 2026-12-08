@@ -1,7 +1,8 @@
 # requirements-sync-poc
 
 This proof of concept copies matching Azure DevOps work items into this repository
-as one Markdown file per item. Azure DevOps remains the source of truth. A GitHub
+as one Markdown file per item, organized into folders named for each item's work
+item type. Azure DevOps remains the source of truth. A GitHub
 Actions workflow runs daily at 02:00 UTC and can also be started manually. It
 commits snapshot changes directly to a dedicated `spec` branch, creating the
 branch from the default branch on its first run. Users can create a pull request
@@ -17,21 +18,21 @@ ref" when fetching a 64-character commit ID.
 The configured project is queried for area path `Philips.PIC\Virtual Care`
 and its child area paths, and work item types `User Requirement`,
 `Product Requirement`, and `Requirement`.
-Each file in `requirements/azure-devops/` contains the ID, revision, every field
-returned by Azure DevOps, and relation metadata. Field values are formatted as
-JSON inside Markdown code blocks, preserving rich-text HTML and structured
-values. Comments and attachment contents are not downloaded; relation metadata
-may include links to attachments. Personal information may appear in fields
-and relations, so ensure this repository and its reviewers are authorized to
-receive the data.
+Each file in `requirements/azure-devops/<WorkItemType>/` contains the ID,
+revision, every field returned by Azure DevOps, and relation metadata. Field
+values are formatted as JSON inside Markdown code blocks, preserving rich-text
+HTML and structured values. Comments and attachment contents are not downloaded;
+relation metadata may include links to attachments. Personal information may
+appear in fields and relations, so ensure this repository and its reviewers are
+authorized to receive the data.
 
 Work items no longer matching the query are deleted from the snapshot; review
-the deletions on the `spec` branch before creating a pull request. Only files
-named `work-item-<ID>.md` in the snapshot directory are managed. A failed query
-or incomplete batch prevents the branch update from running. A successful but
-unexpectedly empty or incomplete query can still propose removals, for example
-after a permissions change: check the service identity's access and review
-removals carefully.
+the deletions on the `spec` branch before creating a pull request. Files named
+`work-item-<ID>.md` in the snapshot directory and its subdirectories are managed.
+A failed query or incomplete batch prevents the branch update from running. A
+successful but unexpectedly empty or incomplete query can still propose
+removals, for example after a permissions change: check the service identity's
+access and review removals carefully.
 When Azure DevOps returns a structured error message, the workflow log includes
 it with the HTTP status; the PAT is redacted.
 
