@@ -151,13 +151,29 @@ def render_item(item):
     return "".join(lines)
 
 
+def work_item_type(item):
+    fields = item.get("fields")
+    item_type = fields.get("System.WorkItemType") if isinstance(fields, dict) else None
+    if not isinstance(item_type, str) or item_type not in WORK_ITEM_TYPES:
+        raise SyncError(f"Work item {item.get('id')} has an invalid System.WorkItemType")
+    return item_type
+
+
 def write_snapshot(items, output_dir=OUTPUT_DIR):
-    rendered = {f"work-item-{item['id']}.md": render_item(item) for item in items}
+    rendered = {
+        Path(work_item_type(item)) / f"work-item-{item['id']}.md": render_item(item)
+        for item in items
+    }
     output_dir.mkdir(parents=True, exist_ok=True)
-    for name, content in sorted(rendered.items()):
-        (output_dir / name).write_text(content, encoding="utf-8", newline="\n")
-    for path in output_dir.iterdir():
-        if path.is_file() and MANAGED_FILE.fullmatch(path.name) and path.name not in rendered:
+    for relative_path, content in sorted(rendered.items()):
+        path = output_dir / relative_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8", newline="\n")
+    for path in output_dir.rglob("*"):
+        if path.is_file() and MANAGED_FILE.fullmatch(path.name):
+            relative_path = path.relative_to(output_dir)
+            if relative_path in rendered:
+                continue
             path.unlink()
 
 

@@ -14,13 +14,14 @@ sync = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(sync)
 
 
-def item(item_id, title="Example"):
+def item(item_id, title="Example", item_type="User Requirement"):
     return {
         "id": item_id,
         "rev": 2,
         "fields": {
             "System.Id": item_id,
             "System.Title": title,
+            "System.WorkItemType": item_type,
             "System.Description": "<p>Example</p>",
             "Custom.Structured": {"b": 2, "a": 1},
         },
@@ -121,21 +122,42 @@ class SyncTests(unittest.TestCase):
         self.assertIn(json.dumps(work_item["relations"], indent=2, sort_keys=True), result)
         self.assertIn('"rev": 2', result)
 
-    def test_snapshot_updates_removes_only_managed_files_and_is_repeatable(self):
+    def test_snapshot_organizes_by_type_and_removes_only_managed_files(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
+            work_item_dir = output / "User Requirement"
+            work_item_dir.mkdir()
             (output / "work-item-2.md").write_text("old", encoding="utf-8")
+            (work_item_dir / "work-item-2.md").write_text("old", encoding="utf-8")
             (output / "notes.md").write_text("keep", encoding="utf-8")
-            (output / "work-item-0.md").write_text("keep", encoding="utf-8")
+            (work_item_dir / "work-item-0.md").write_text("keep", encoding="utf-8")
             sync.write_snapshot([item(1)], output)
-            content = (output / "work-item-1.md").read_bytes()
+            content = (work_item_dir / "work-item-1.md").read_bytes()
             sync.write_snapshot([item(1)], output)
-            self.assertEqual((output / "work-item-1.md").read_bytes(), content)
+            self.assertEqual((work_item_dir / "work-item-1.md").read_bytes(), content)
             self.assertFalse((output / "work-item-2.md").exists())
+            self.assertFalse((work_item_dir / "work-item-2.md").exists())
             self.assertTrue((output / "notes.md").exists())
-            self.assertTrue((output / "work-item-0.md").exists())
+            self.assertTrue((work_item_dir / "work-item-0.md").exists())
             sync.write_snapshot([], output)
-            self.assertFalse((output / "work-item-1.md").exists())
+            self.assertFalse((work_item_dir / "work-item-1.md").exists())
+
+    def test_snapshot_rejects_unknown_work_item_type(self):
+        work_item = item(1)
+        work_item["fields"]["System.WorkItemType"] = "../outside"
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(sync.SyncError):
+                sync.write_snapshot([work_item], Path(directory))
+
+    def test_snapshot_routes_items_to_their_work_item_type_folders(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            sync.write_snapshot(
+                [item(1, item_type="User Requirement"), item(2, item_type="Product Requirement")],
+                output,
+            )
+            self.assertTrue((output / "User Requirement" / "work-item-1.md").exists())
+            self.assertTrue((output / "Product Requirement" / "work-item-2.md").exists())
 
     def test_fetch_failure_never_writes_snapshot(self):
         with patch.dict(
