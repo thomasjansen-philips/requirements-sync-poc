@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 concurrency:
   group: azure-devops-requirements-sync
@@ -19,6 +18,17 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: Check out spec branch
+        run: |
+          if git show-ref --verify --quiet refs/remotes/origin/spec; then
+            git switch --track origin/spec
+          else
+            git switch --create spec
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -32,17 +42,14 @@ jobs:
           ADO_PAT: ${{ secrets.ADO_PAT }}
         run: python scripts/sync_requirements.py
 
-      - name: Create or update pull request
-        uses: peter-evans/create-pull-request@v7
-        with:
-          branch: automation/azure-devops-requirements
-          delete-branch: true
-          add-paths: requirements/azure-devops
-          commit-message: |
-            Sync Azure DevOps requirements
-
-            Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
-          title: 'Sync Azure DevOps requirements'
-          body: |
-            Automated snapshot of matching Azure DevOps requirements.
-            Review additions, modifications, and removals before merging.
+      - name: Commit and push spec branch
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add requirements/azure-devops
+          if git diff --cached --quiet; then
+            echo "No requirement changes to sync."
+            exit 0
+          fi
+          git commit -m "Sync Azure DevOps requirements"
+          git push origin spec
