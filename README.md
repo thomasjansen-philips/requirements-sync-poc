@@ -7,6 +7,9 @@ differs from the default branch, the workflow opens a pull request from a fresh,
 automation-owned branch. Later runs update the same open PR; they do not
 force-push. If a sync PR has no remaining changes, the workflow closes it.
 
+See the [automation specification](REQUIREMENTS-SYNC-SPECIFICATION.md) for the
+agreed behavior, output format, safeguards, and planned impact analysis.
+
 The workflow uses `actions/checkout@v6` to support this repository's SHA-256
 Git object format. Older checkout versions can fail with "couldn't find remote
 ref" when fetching a 64-character commit ID.
