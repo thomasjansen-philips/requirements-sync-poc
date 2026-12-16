@@ -4,9 +4,16 @@ on:
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
+    inputs:
+      allow_unsafe_sync:
+        description: 'Allow an empty result or removals above 20% after investigating the Azure DevOps result'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: azure-devops-requirements-sync
@@ -16,40 +23,46 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out default branch
         uses: actions/checkout@v6
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
-
-      - name: Check out spec branch
-        run: |
-          if git show-ref --verify --quiet refs/remotes/origin/spec; then
-            git switch --track origin/spec
-          else
-            git switch --create spec
-          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
+      - name: Prepare synchronization worktree
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: >-
+          python scripts/manage_sync_pr.py prepare
+          --base "${{ github.event.repository.default_branch }}"
+          --worktree "${{ runner.temp }}/requirements-sync-worktree"
+
       - name: Export Azure DevOps work items
         env:
           ADO_ORGANIZATION: ${{ vars.ADO_ORGANIZATION }}
           ADO_PROJECT: ${{ vars.ADO_PROJECT }}
+          ADO_AREA_PATH: ${{ vars.ADO_AREA_PATH }}
           ADO_PAT: ${{ secrets.ADO_PAT }}
-        run: python scripts/sync_requirements.py
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          SYNC_ALLOW_UNSAFE_SYNC: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_unsafe_sync && 'true' || 'false' }}
+          OUTPUT_DIR: ${{ steps.prepare.outputs.worktree }}/requirements/azure-devops
+        run: python scripts/sync_requirements.py --output-dir "$OUTPUT_DIR"
 
-      - name: Commit and push spec branch
-        run: |
-          git config user.name github-actions[bot]
-          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add requirements/azure-devops
-          if git diff --cached --quiet; then
-            echo "No requirement changes to sync."
-            exit 0
-          fi
-          git commit -m "Sync Azure DevOps requirements"
-          git push origin spec
+      - name: Publish or update synchronization pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python scripts/manage_sync_pr.py publish
+          --base "${{ steps.prepare.outputs.base }}"
+          --branch "${{ steps.prepare.outputs.branch }}"
+          --pr-number "${{ steps.prepare.outputs.pr_number }}"
+          --worktree "${{ steps.prepare.outputs.worktree }}"
